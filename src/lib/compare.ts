@@ -164,36 +164,46 @@ export const newReference = (draft: string, song = '', artist = ''): Reference =
 
 /* ---------- 让 Claude 分析参考歌 ---------- */
 
-const ANALYZE_RULES = `你是一个说唱写词搭档。作者是刚开始写说唱的新手，用中文写词，正在用“对照填词”页：她用同一个 beat，照着一首参考歌的结构类比着填自己的词。参考歌词是她自己粘贴进来的，下面按网站的初步切分给出，每行前面的数字是行号（从 1 数）。
+const ANALYZE_RULES = `你是一个说唱写词搭档。作者是刚开始写说唱的新手，用中文写词，正在用“对照填词”页：她用同一个 beat，照着一首参考歌的结构类比着填自己的词。参考歌词是她自己粘贴进来的。网站不会可靠地分段，分段是你的活：请你按歌词内容、重复和情绪，把整首歌划分成 intro / verse / hook / bridge / outro 等段落。
+
+下面的歌词整首按行编号（行号从 1 连续数到最后，不分段）。网站的初步切分只是粗略参考，常常是错的，不要被它限制。
 
 请只做分析，不替她写词，也不要大段引用歌词，指到某一行时说行号就够了：
-1. 先说你怎么看这首歌的分段：哪些是 verse、hook、桥段、前奏、结尾。网站的初步切分如果不对（比如该合并、该在某行切开、名字不对），直接指出来，说清楚在哪一段的第几行。
+1. 说你怎么划分：每段从第几行到第几行、叫什么。重复出现的段（hook）要点明哪几处是同一段。
 2. 每一段的情绪和在歌里的作用，一两句话。
 3. 情感转折点：情绪在哪一行变了，从什么变成什么。
 4. 如果她的草稿已经有内容，最后用两三句说她这边和参考的对应情况；草稿是空的就不用提。
 不确定的地方直说不确定，不要编。如果你不认识这首歌，就只根据下面的词来分析。用中文，像朋友聊天一样说人话，简短。不要用 Markdown 符号（不要 #、**、列表符号），需要分点就换行。
 
-回答最后附一个 \`\`\`json 代码块，网站会把它变成可以一键采用的标注：
-{"sections":[{"section":1,"name":"Verse 1","mood":"愤怒","turns":[{"line":3,"note":"从愤怒转成自嘲"}]}]}
-section 是网站切分里的第几段（从 1 数），name 只在你觉得网站起的名字不对时才改（用 Verse 1、Hook、Bridge、Intro、Outro 这样的写法），mood 是这一段整体的情绪（一两个词），turns 里 line 是这一段里的第几行。没有转折的段 turns 给空数组。只标你有把握的。`
+回答最后必须附一个 \`\`\`json 代码块，网站会按它直接把歌词切好段并标好，作者一键采用：
+{"sections":[{"from":1,"name":"Verse 1","mood":"回忆、压抑","turns":[{"line":13,"note":"从叙事转成内心挣扎"}]},{"from":45,"name":"Hook","mood":"硬撑","turns":[]}]}
+sections 按歌里的顺序排，覆盖整首歌，from 是这一段从第几行开始（行号就是下面歌词前面的编号，整首连续数），每一段到下一段的 from 之前结束，最后一段到最后一行。name 用 Intro、Verse 1、Pre-hook、Hook、Bridge、Verse 2、Outro 这样的写法。mood 是这一段整体的情绪，一两个词。turns 里 line 同样是整首的行号，note 一句话说情绪怎么转。没有转折就给空数组，只标你有把握的。`
 
-/** 发给 Claude 的内容：规则 + 按段、带行号的参考歌词 + 她的草稿（可能还是空的） */
+/** 参考歌所有行，不分段，带整首连续的行号 */
+export const allLines = (secs: RefSection[]) => secs.flatMap((s) => s.lines)
+
+/** 发给 Claude 的内容：规则 + 整首带行号的歌词 + 网站现在的切分（仅供参考）+ 她的草稿（可能还是空的） */
 export function analyzeInput(r: Reference, mine: DraftSection[]): string {
-  const body = r.sections
-    .map((s, i) => `【第 ${i + 1} 段：${s.name}】${s.mood ? '（作者记的情绪：' + s.mood + '）' : ''}\n${s.lines.map((l, j) => `${j + 1}. ${l.t}${l.turn ? '  ←作者标的转折：' + l.turn : ''}`).join('\n')}`)
-    .join('\n\n')
+  const lines = allLines(r.sections)
+  const body = lines.map((l, i) => `${i + 1}. ${l.t}${l.turn ? '  ←作者标的转折：' + l.turn : ''}`).join('\n')
+  let at = 1
+  const cur = r.sections.map((s) => {
+    const t = `${s.name}：第 ${at}-${at + s.lines.length - 1} 行`
+    at += s.lines.length
+    return t
+  }).join('；')
   const draft = joinDraft(mine).trim()
-  return `${ANALYZE_RULES}\n\n参考歌：${r.artist ? r.artist + ' ' : ''}《${r.song || '未填歌名'}》${r.bpm ? `，约 ${r.bpm} BPM` : ''}\n<<<\n${body}\n>>>\n\n作者自己的草稿：\n<<<\n${draft || '（还是空的，她打算先看参考歌的分段再慢慢填）'}\n>>>`
+  return `${ANALYZE_RULES}\n\n参考歌：${r.artist ? r.artist + ' ' : ''}《${r.song || '未填歌名'}》${r.bpm ? `，约 ${r.bpm} BPM` : ''}（共 ${lines.length} 行）\n<<<\n${body}\n>>>\n\n网站现在的初步切分（很可能不对，仅供参考）：${cur}\n\n作者自己的草稿：\n<<<\n${draft || '（还是空的，她打算先看参考歌的分段再慢慢填）'}\n>>>`
 }
 
 export interface Mark {
-  section: number
+  from: number
   name?: string
   mood?: string
   turns: { line: number; note: string }[]
 }
 
-/** 回答拆成给人看的文字和可采用的标注 */
+/** 回答拆成给人看的文字和可采用的分段标注 */
 export function parseAnalysis(raw: string): { text: string; marks: Mark[] } {
   const m = /```json\s*([\s\S]*?)(```|$)/.exec(raw)
   const text = raw.replace(/```json[\s\S]*$/, '').trim()
@@ -201,32 +211,39 @@ export function parseAnalysis(raw: string): { text: string; marks: Mark[] } {
   try {
     const j = JSON.parse(m[1]) as { sections?: Partial<Mark>[] }
     const marks = (j.sections ?? [])
-      .filter((s) => Number.isInteger(s.section))
+      .filter((s) => Number.isInteger(s.from) && (s.from as number) >= 1)
       .map((s) => ({
-        section: s.section as number,
+        from: s.from as number,
         name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : undefined,
         mood: typeof s.mood === 'string' ? s.mood.trim() : undefined,
         turns: (Array.isArray(s.turns) ? s.turns : []).filter((t) => Number.isInteger(t?.line) && typeof t.note === 'string' && t.note.trim()).map((t) => ({ line: t.line, note: t.note.trim() })),
       }))
+      .sort((a, b) => a.from - b.from)
+      .filter((x, i, all) => i === 0 || x.from !== all[i - 1].from)
     return { text, marks }
   } catch {
     return { text, marks: [] }
   }
 }
 
-/** 采用标注：写进情绪、转折点；已经有的转折点不覆盖，名字有改动才换 */
+/** 采用 Claude 的划分：整首歌按它给的起始行重新切段，情绪、转折点标上；作者自己已标的转折点不覆盖 */
 export function applyMarks(secs: RefSection[], marks: Mark[]): RefSection[] {
-  return secs.map((s, i) => {
-    const mk = marks.find((x) => x.section === i + 1)
-    if (!mk) return s
+  const lines = allLines(secs)
+  if (!marks.length || !lines.length) return secs
+  const starts = marks.map((m) => Math.min(Math.max(m.from, 1), lines.length))
+  starts[0] = 1
+  return marks.map((mk, i) => {
+    const a = starts[i] - 1
+    const b = i + 1 < marks.length ? starts[i + 1] - 1 : lines.length
     return {
-      ...s,
-      name: mk.name ?? s.name,
-      mood: s.mood || mk.mood || '',
-      lines: s.lines.map((l, j) => {
-        const t = mk.turns.find((x) => x.line === j + 1)
+      id: rid(),
+      name: mk.name ?? `第 ${i + 1} 段`,
+      mood: mk.mood ?? '',
+      pair: i,
+      lines: lines.slice(a, b).map((l, j) => {
+        const t = mk.turns.find((x) => x.line === a + j + 1)
         return t && l.turn === undefined ? { ...l, turn: t.note } : l
       }),
     }
-  })
+  }).filter((s) => s.lines.length)
 }

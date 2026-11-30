@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { errorText, getSample, type Sample } from '../lib/ai'
+import { analyze as rhymeCheck, NOTE } from '../lib/analyze'
+import type { Mode } from '../lib/rhyme'
+import { colorOf } from '../lib/palette'
 import { analyzeInput, applyMarks, parseAnalysis, bodyText, countLines, guessSections, headName, joinDraft, kindName, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf, type Reference, type RefSection } from '../lib/compare'
 
 interface Props {
@@ -10,10 +13,40 @@ interface Props {
   list: Reference[]
   setList: (f: (l: Reference[]) => Reference[]) => void
   setBpm: (b: number) => void
+  mode: Mode
+  isWord?: (w: string) => boolean
+}
+
+/** 一行字按押韵组拆成一段段，同组同色 */
+function Colored({ text, marks }: { text: string; marks?: number[] }) {
+  const out: { t: string; g: number }[] = []
+  for (let i = 0; i < text.length; i++) {
+    const g = marks?.[i] ?? -1
+    const last = out[out.length - 1]
+    if (last && last.g === g) last.t += text[i]
+    else out.push({ t: text[i], g })
+  }
+  return (
+    <>
+      {out.map((o, k) => o.g === NOTE ? <span key={k} className="note">{o.t}</span> : o.g < 0 ? <span key={k}>{o.t}</span> : <span key={k} className="rh" style={{ color: colorOf(o.g), borderBottomColor: colorOf(o.g) }}>{o.t}</span>)}
+    </>
+  )
+}
+
+/** 带韵脚颜色的输入框：透明的输入框叠在着色层上 */
+function Tinted({ value, marks, rows, onChange }: { value: string; marks: number[][]; rows: number; onChange: (v: string) => void }) {
+  return (
+    <div className="tinted">
+      <pre className="tinted-back" aria-hidden>
+        {value.split('\n').map((l, i) => <div key={i}>{l === '' ? '\u200b' : <Colored text={l} marks={marks[i]} />}</div>)}
+      </pre>
+      <textarea value={value} rows={rows} wrap="off" spellCheck={false} placeholder="照着右边每一行的位置，写自己的" onChange={(e) => onChange(e.target.value)} />
+    </div>
+  )
 }
 
 /** 对照填词：左边是自己正在写的，右边是参考歌（词由自己粘贴），按段落一一对齐，参考歌里的情感转折点标出来 */
-export function CompareView({ draftId, draftTitle, text, setText, list, setList, setBpm }: Props) {
+export function CompareView({ draftId, draftTitle, text, setText, list, setList, setBpm, mode, isWord }: Props) {
   const mine = list.filter((r) => r.draft === draftId)
   const [pickId, setPickId] = useState('')
   const ref = mine.find((r) => r.id === pickId) ?? mine[0]
@@ -30,6 +63,19 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
   const [del, setDel] = useState(false)
   const secs = useMemo(() => splitDraft(text), [text])
 
+  // 韵脚检查：参考歌整首一起算（同一个韵同一个颜色），左边草稿也一样
+  const refMarks = useMemo(() => {
+    if (!ref?.sections.length) return [] as number[][][]
+    const t = ref.sections.map((x) => `[${x.name}]\n${x.lines.map((l) => l.t).join('\n')}`).join('\n')
+    const a = rhymeCheck(t, { mode, maxPerLine: 0, barSeconds: 2, isWord })
+    let k = 0
+    return ref.sections.map((x) => { k++; return x.lines.map(() => a.lines[k++]?.marks ?? []) })
+  }, [ref?.sections, mode, isWord])
+  const myMarks = useMemo(() => {
+    const a = rhymeCheck(text, { mode, maxPerLine: 0, barSeconds: 2, isWord })
+    let k = 0
+    return secs.map((x) => { k += x.head === null ? 0 : 1; const m = x.body.map(() => a.lines[k++]?.marks ?? []); return m })
+  }, [text, secs, mode, isWord])
   const patch = (f: (r: Reference) => Reference) => ref && setList((l) => l.map((r) => (r.id === ref.id ? f(r) : r)))
   const setSecs = (f: (s: RefSection[]) => RefSection[]) => patch((r) => ({ ...r, sections: f(r.sections) }))
   const patchSec = (i: number, p: Partial<RefSection>) => setSecs((s) => s.map((x, k) => (k === i ? { ...x, ...p } : x)))
@@ -178,13 +224,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                               {mineN} / {s.lines.length} 行{mineN && diff !== 0 ? (diff < 0 ? `，还差 ${-diff} 行` : `，多了 ${diff} 行`) : ''}
                             </span>
                           </div>
-                          <textarea
-                            value={bodyText(m)}
-                            rows={Math.max(s.lines.length, mineN + 1, 3)}
-                            onChange={(e) => setText(joinDraft(setBody(secs, s.pair, e.target.value)))}
-                            placeholder="照着右边每一行的位置，写自己的"
-                            spellCheck={false}
-                          />
+                          <Tinted value={bodyText(m)} marks={myMarks[s.pair] ?? []} rows={Math.max(s.lines.length, mineN + 1, 3)} onChange={(v) => setText(joinDraft(setBody(secs, s.pair, v)))} />
                         </>
                       ) : (
                         <div className="cmp-none">
@@ -214,7 +254,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                             )}
                             <div className="ln">
                               <span className="no">{li + 1}</span>
-                              <span className="t">{l.t}</span>
+                              <span className="t"><Colored text={l.t} marks={refMarks[si]?.[li]} /></span>
                               <button
                                 className={'flag' + (l.turn !== undefined ? ' on' : '')}
                                 onClick={() => patchLine(si, li, l.turn !== undefined ? undefined : '')}
@@ -239,7 +279,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                 <section className="cmp-row" key={'l' + i}>
                   <div className="cmp-left">
                     <div className="cmp-title"><b>{headName(secs[i].head)}</b><span className="cmp-n">{countLines(secs[i].body)} 行</span></div>
-                    <textarea value={bodyText(secs[i])} rows={Math.max(3, countLines(secs[i].body) + 1)} onChange={(e) => setText(joinDraft(setBody(secs, i, e.target.value)))} spellCheck={false} />
+                    <Tinted value={bodyText(secs[i])} marks={myMarks[i] ?? []} rows={Math.max(3, countLines(secs[i].body) + 1)} onChange={(v) => setText(joinDraft(setBody(secs, i, v)))} />
                   </div>
                   <div className="cmp-right cmp-none"><p className="muted">参考歌里没有对着这一段的。想对上，在上面某段右边的「左边：…」里选它。</p></div>
                 </section>

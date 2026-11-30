@@ -440,7 +440,13 @@ button.ref-genre { cursor: pointer; }
 .cmp-title select { max-width: 150px; }
 .cmp-n { margin-left: auto; font-size: 12px; color: var(--warn); }
 .cmp-n.ok { color: #6fdc8c; }
-.cmp-left textarea { width: 100%; line-height: 30px; resize: vertical; padding-top: 0; padding-bottom: 0; }
+.tinted { position: relative; }
+.tinted textarea, .tinted-back { font: inherit; line-height: 30px; padding: 0 8px; margin: 0; border: 1px solid transparent; white-space: pre; }
+.tinted textarea { position: relative; width: 100%; resize: vertical; color: transparent; caret-color: #fff; background: transparent; border-color: var(--line); border-radius: 6px; overflow-x: auto; display: block; }
+.tinted textarea::placeholder { color: var(--dim); }
+.tinted-back { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--ink); }
+.tinted .rh, .cmp-lines .rh { border-bottom: 2px solid; padding-bottom: 1px; font-weight: 700; }
+.tinted .note { color: #8f86b8; }
 .cmp-none { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .cmp-lines { list-style: none; margin: 0; padding: 0; }
 .cmp-lines li { position: relative; }
