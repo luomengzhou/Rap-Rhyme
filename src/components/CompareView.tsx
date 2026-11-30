@@ -1,0 +1,222 @@
+import { useMemo, useState } from 'react'
+import { bodyText, countLines, describeCompare, guessSections, headName, joinDraft, kindName, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf, type Reference, type RefSection } from '../lib/compare'
+
+interface Props {
+  draftId: string
+  draftTitle: string
+  text: string
+  setText: (t: string) => void
+  list: Reference[]
+  setList: (f: (l: Reference[]) => Reference[]) => void
+  setBpm: (b: number) => void
+  onAsk: (q: string) => void
+}
+
+/** 对照填词：左边是自己正在写的，右边是参考歌（词由自己粘贴），按段落一一对齐，参考歌里的情感转折点标出来 */
+export function CompareView({ draftId, draftTitle, text, setText, list, setList, setBpm, onAsk }: Props) {
+  const mine = list.filter((r) => r.draft === draftId)
+  const [pickId, setPickId] = useState('')
+  const ref = mine.find((r) => r.id === pickId) ?? mine[0]
+  const [raw, setRaw] = useState('')
+  const [again, setAgain] = useState(false)
+  const [del, setDel] = useState(false)
+  const secs = useMemo(() => splitDraft(text), [text])
+
+  const patch = (f: (r: Reference) => Reference) => ref && setList((l) => l.map((r) => (r.id === ref.id ? f(r) : r)))
+  const setSecs = (f: (s: RefSection[]) => RefSection[]) => patch((r) => ({ ...r, sections: f(r.sections) }))
+  const patchSec = (i: number, p: Partial<RefSection>) => setSecs((s) => s.map((x, k) => (k === i ? { ...x, ...p } : x)))
+  const patchLine = (si: number, li: number, turn: string | undefined) =>
+    setSecs((s) => s.map((x, k) => (k === si ? { ...x, lines: x.lines.map((l, j) => (j === li ? { ...l, turn } : l)) } : x)))
+
+  const create = () => {
+    const r = newReference(draftId)
+    setList((l) => [...l, r])
+    setPickId(r.id)
+    setRaw('')
+  }
+
+  const paired = new Set(ref?.sections.map((s) => s.pair).filter((p) => p >= 0))
+  const loose = secs.map((_, i) => i).filter((i) => !paired.has(i))
+  const turns = ref ? turnsOf(ref.sections) : []
+
+  const addToDraft = (name: string) => setText((text.trim() ? text.replace(/\n*$/, '\n\n') : '') + `[${name}]\n`)
+
+  return (
+    <div className="cmp">
+      <div className="cmp-top">
+        <h2>对照填词</h2>
+        <select value={ref?.id ?? ''} onChange={(e) => setPickId(e.target.value)} disabled={!mine.length}>
+          {!mine.length && <option value="">还没有参考歌</option>}
+          {mine.map((r) => (
+            <option key={r.id} value={r.id}>{r.song || '未命名'}{r.artist ? ' · ' + r.artist : ''}</option>
+          ))}
+        </select>
+        <button onClick={create}>新建参考歌</button>
+        {ref && (del ? (
+          <>
+            <button onClick={() => { setList((l) => l.filter((r) => r.id !== ref.id)); setPickId(''); setDel(false) }}>确定删除</button>
+            <button onClick={() => setDel(false)}>取消</button>
+          </>
+        ) : (
+          <button onClick={() => setDel(true)}>删掉这首参考</button>
+        ))}
+        <span className="muted">用同一个 beat，左边写自己的，右边照着参考歌的段落和情绪走向类比着填。</span>
+      </div>
+
+      {!ref && (
+        <p className="muted">
+          点「新建参考歌」，填上歌名，把参考歌的歌词自己粘贴进来，网站帮你按 verse / hook 切段。歌词只存在你这台浏览器里，网站和代码仓库里都不放现成的歌词。
+        </p>
+      )}
+
+      {ref && (
+        <>
+          <div className="row cmp-meta">
+            <input value={ref.song} onChange={(e) => patch((r) => ({ ...r, song: e.target.value }))} placeholder="参考歌名" />
+            <input value={ref.artist} onChange={(e) => patch((r) => ({ ...r, artist: e.target.value }))} placeholder="歌手" />
+            <label>
+              速度 <input type="number" min={0} max={240} value={ref.bpm || ''} onChange={(e) => patch((r) => ({ ...r, bpm: Number(e.target.value) || 0 }))} style={{ width: 70 }} placeholder="BPM" /> BPM
+            </label>
+            <button disabled={ref.bpm < 60 || ref.bpm > 180} onClick={() => setBpm(ref.bpm)} title="把底部节拍器调成这个速度，用它的拍子写">用这个速度打拍子</button>
+            <button
+              disabled={!ref.sections.length}
+              onClick={() => onAsk(describeCompare(ref, secs) + '\n\n请帮我对照：每一段我写的和参考的情绪走向对不对得上、转折点我这边该落在哪一行、有没有哪一段行数对不上 beat。只给分析和思路，不要替我写词。')}
+            >
+              让 Claude 帮我对照分析
+            </button>
+          </div>
+
+          {!ref.sections.length ? (
+            <div className="cmp-paste">
+              <textarea
+                value={raw}
+                onChange={(e) => setRaw(e.target.value)}
+                placeholder={'把参考歌的歌词粘贴到这里。\n有 [Verse 1]、[Hook] 这样的标题就照标题切，没有就按空行切，重复出现的段当 Hook。切完还能手动调。'}
+                rows={10}
+              />
+              <div className="row">
+                <button className="primary" disabled={!raw.trim()} onClick={() => { patch((r) => ({ ...r, sections: guessSections(raw) })); setRaw('') }}>
+                  切分段落
+                </button>
+                <span className="muted">粘贴的歌词只保存在这台浏览器里。</span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="cmp-arc" title="参考歌每一段的情绪和转折点">
+                {ref.sections.map((s, i) => (
+                  <a key={s.id} href={`#cmp-${s.id}`} className={'arc-chip k-' + kindName(s.name)}>
+                    <b>{s.name}</b>
+                    {s.mood && <i>{s.mood}</i>}
+                    {s.lines.some((l) => l.turn) && <span>⚑{s.lines.filter((l) => l.turn).length}</span>}
+                    {i < ref.sections.length - 1 && <em>›</em>}
+                  </a>
+                ))}
+                <span className="muted">{turns.length ? `${turns.length} 个转折点` : '点歌词行右边的 ⚑ 标出情感转折点'}</span>
+              </div>
+
+              <div className="cmp-head">
+                <div>我的草稿 · {draftTitle || '未命名'}</div>
+                <div>参考 · {ref.song || '未命名'}{ref.artist ? ' · ' + ref.artist : ''}</div>
+              </div>
+
+              {ref.sections.map((s, si) => {
+                const m = s.pair >= 0 ? secs[s.pair] : undefined
+                const mineN = m ? countLines(m.body) : 0
+                const diff = mineN - s.lines.length
+                return (
+                  <section className="cmp-row" key={s.id} id={'cmp-' + s.id}>
+                    <div className="cmp-left">
+                      {m ? (
+                        <>
+                          <div className="cmp-title">
+                            <b>{headName(m.head)}</b>
+                            <span className={'cmp-n' + (m && mineN && diff === 0 ? ' ok' : '')}>
+                              {mineN} / {s.lines.length} 行{mineN && diff !== 0 ? (diff < 0 ? `，还差 ${-diff} 行` : `，多了 ${diff} 行`) : ''}
+                            </span>
+                          </div>
+                          <textarea
+                            value={bodyText(m)}
+                            rows={Math.max(s.lines.length, mineN + 1, 3)}
+                            onChange={(e) => setText(joinDraft(setBody(secs, s.pair, e.target.value)))}
+                            placeholder="照着右边每一行的位置，写自己的"
+                            spellCheck={false}
+                          />
+                        </>
+                      ) : (
+                        <div className="cmp-none">
+                          <p className="muted">左边草稿里还没有对应的段。</p>
+                          <button onClick={() => { addToDraft(s.name); patchSec(si, { pair: secs.length }) }}>在草稿末尾新建「{s.name}」</button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="cmp-right">
+                      <div className="cmp-title">
+                        <input className="nm" value={s.name} onChange={(e) => patchSec(si, { name: e.target.value })} aria-label="段落名" />
+                        <small>{kindName(s.name)}</small>
+                        <input className="mood" value={s.mood} onChange={(e) => patchSec(si, { mood: e.target.value })} placeholder="这段的情绪" aria-label="这段的情绪" />
+                        <select value={s.pair} onChange={(e) => patchSec(si, { pair: Number(e.target.value) })} title="对应左边草稿的哪一段">
+                          <option value={-1}>左边：没有对应</option>
+                          {secs.map((x, i) => (
+                            <option key={i} value={i}>左边：{headName(x.head)}</option>
+                          ))}
+                        </select>
+                        {si > 0 && <button className="link" onClick={() => setSecs((all) => mergeUp(all, si))} title="把这一段并进上一段">并入上段</button>}
+                      </div>
+                      <ol className="cmp-lines">
+                        {s.lines.map((l, li) => (
+                          <li key={li} className={l.turn !== undefined ? 'turn' : ''}>
+                            {li > 0 && (
+                              <button className="cut" onClick={() => setSecs((all) => splitAt(all, si, li))} title="从这一行起切成新的一段">✂ 在这里切段</button>
+                            )}
+                            <div className="ln">
+                              <span className="no">{li + 1}</span>
+                              <span className="t">{l.t}</span>
+                              <button
+                                className={'flag' + (l.turn !== undefined ? ' on' : '')}
+                                onClick={() => patchLine(si, li, l.turn !== undefined ? undefined : '')}
+                                title={l.turn !== undefined ? '取消转折点' : '标成情感转折点'}
+                                aria-pressed={l.turn !== undefined}
+                              >
+                                ⚑
+                              </button>
+                            </div>
+                            {l.turn !== undefined && (
+                              <input className="turn-note" autoFocus={l.turn === ''} value={l.turn} onChange={(e) => patchLine(si, li, e.target.value)} placeholder="情绪在这里怎么转？例如：从愤怒转成自嘲" />
+                            )}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </section>
+                )
+              })}
+
+              {loose.map((i) => (
+                <section className="cmp-row" key={'l' + i}>
+                  <div className="cmp-left">
+                    <div className="cmp-title"><b>{headName(secs[i].head)}</b><span className="cmp-n">{countLines(secs[i].body)} 行</span></div>
+                    <textarea value={bodyText(secs[i])} rows={Math.max(3, countLines(secs[i].body) + 1)} onChange={(e) => setText(joinDraft(setBody(secs, i, e.target.value)))} spellCheck={false} />
+                  </div>
+                  <div className="cmp-right cmp-none"><p className="muted">参考歌里没有对着这一段的。想对上，在上面某段右边的「左边：…」里选它。</p></div>
+                </section>
+              ))}
+
+              <div className="row">
+                {again ? (
+                  <>
+                    <span className="muted">会清掉现在的切分和转折点，</span>
+                    <button onClick={() => { patch((r) => ({ ...r, sections: [] })); setAgain(false) }}>确定重来</button>
+                    <button onClick={() => setAgain(false)}>取消</button>
+                  </>
+                ) : (
+                  <button onClick={() => setAgain(true)}>重新粘贴歌词</button>
+                )}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

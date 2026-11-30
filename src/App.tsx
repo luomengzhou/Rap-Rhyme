@@ -24,8 +24,10 @@ import { ReviewView, type ReviewState, type Side } from './components/ReviewView
 import type { Material } from './lib/ai'
 import type { RhymeGroup } from './lib/book'
 import { TheoryView } from './components/TheoryView'
+import { CompareView } from './components/CompareView'
+import type { Reference } from './lib/compare'
 
-type View = 'write' | 'book' | 'idea' | 'study' | 'genres' | 'theory'
+type View = 'write' | 'compare' | 'book' | 'idea' | 'study' | 'genres' | 'theory'
 
 /** 把以前跟着各份草稿存的素材收到一起，同一条只留一份 */
 function gatherMaterials(reviews: Record<string, ReviewState>): Material[] {
@@ -59,6 +61,7 @@ export default function App() {
   const [refs, setRefs] = useStored<SongRef[]>('rr.refs', [])
   const [reviews, setReviews] = useStored<Record<string, ReviewState>>('rr.reviews', {})
   const [groups, setGroups] = useStored<RhymeGroup[]>('rr.rhymeGroups', [])
+  const [compares, setCompares] = useStored<Reference[]>('rr.compares', [])
   const [breakdowns, setBreakdowns] = useStored<Breakdown[]>('rr.breakdowns', [])
   // 素材所有草稿共用。以前是跟着每份草稿存的，第一次打开时把它们收到一起
   const [materials, setMaterials] = useStored<Material[]>('rr.materials', gatherMaterials(reviews))
@@ -227,13 +230,14 @@ export default function App() {
         <h1>Rap Rhyme<small>写词工作台</small></h1>
         <nav>
           <button className={view === 'write' ? 'on' : ''} onClick={() => setView('write')}>写词</button>
+          <button className={view === 'compare' ? 'on' : ''} onClick={() => setView('compare')} title="用同一个 beat，左边写自己的，右边对着参考歌分段类比着填">对照填词</button>
           <button className={view === 'book' ? 'on' : ''} onClick={() => setView('book')}>韵脚本</button>
           <button className={view === 'idea' ? 'on' : ''} onClick={() => setView('idea')} title="自己脑子里的节奏和旋律：敲出来、哼出来">记灵感</button>
           <button className={view === 'study' ? 'on' : ''} onClick={() => setView('study')} title="别人的歌：听歌笔记、拆歌">学歌</button>
           <button className={view === 'genres' ? 'on' : ''} onClick={() => setView('genres')}>曲风</button>
           <button className={view === 'theory' ? 'on' : ''} onClick={() => setView('theory')}>乐理卡</button>
         </nav>
-        {(view === 'write' || view === 'study') && (
+        {(view === 'write' || view === 'study' || view === 'compare') && (
           <div className="drafts">
             <select value={draft.id} onChange={(e) => { setActiveId(e.target.value); setConfirmDel(false) }}>
               {drafts.map((d) => (
@@ -333,6 +337,11 @@ export default function App() {
             />
           }
         />
+      )}
+      {view === 'compare' && (
+        <main className="single">
+          <CompareView draftId={draft.id} draftTitle={draft.title} text={draft.text} setText={setText} list={compares} setList={setCompares} setBpm={setBpm} onAsk={askClaude} />
+        </main>
       )}
       {view === 'book' && (
         <main className="single">

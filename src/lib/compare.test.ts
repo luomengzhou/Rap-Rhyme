@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { bodyText, countLines, describeCompare, guessSections, joinDraft, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf } from './compare'
+
+// 以下全是为测试编的句子，不是任何真实歌曲的歌词
+const DRAFT = '[Verse 1]\n第一行\n第二行\n\n[Hook]\n钩子一\n钩子二'
+
+describe('左边草稿按段切开', () => {
+  it('切开再接回去一个字都不变', () => {
+    expect(joinDraft(splitDraft(DRAFT))).toBe(DRAFT)
+    expect(joinDraft(splitDraft('开头一句\n\n[A]\nx\n'))).toBe('开头一句\n\n[A]\nx\n')
+  })
+  it('改一段不动别的段，段间空行保留', () => {
+    const secs = splitDraft(DRAFT)
+    expect(bodyText(secs[0])).toBe('第一行\n第二行')
+    expect(joinDraft(setBody(secs, 0, '换一行\n再换一行\n多一行'))).toBe('[Verse 1]\n换一行\n再换一行\n多一行\n\n[Hook]\n钩子一\n钩子二')
+  })
+  it('空草稿没有段；不算空行和备注行', () => {
+    expect(splitDraft('')).toEqual([])
+    expect(countLines(['a', '', '(备注)', 'b'])).toBe(2)
+  })
+})
+
+const RAW = '[Verse 1]\n甲一\n甲二\n甲三\n[Hook]\n乙一\n乙二'
+
+describe('右边参考歌词切段', () => {
+  it('有标题就照标题', () => {
+    const s = guessSections(RAW)
+    expect(s.map((x) => x.name)).toEqual(['Verse 1', 'Hook'])
+    expect(s.map((x) => x.lines.length)).toEqual([3, 2])
+    expect(s.map((x) => x.pair)).toEqual([0, 1])
+  })
+  it('没有标题就按空行切，重复出现的段猜成 Hook', () => {
+    const s = guessSections('甲一\n甲二\n\n乙一\n乙二\n\n甲一\n甲二\n\n丙一\n丙二')
+    expect(s.map((x) => x.name)).toEqual(['Hook', 'Verse 1', 'Hook', 'Verse 2'])
+  })
+  it('中文标题、括号标题也认', () => {
+    expect(guessSections('【副歌】\n一\n(Bridge)\n二').map((x) => x.name)).toEqual(['副歌', 'Bridge'])
+  })
+  it('手动在某行切开、并回上一段', () => {
+    let s = guessSections(RAW)
+    s = splitAt(s, 0, 2)
+    expect(s.map((x) => x.lines.length)).toEqual([2, 1, 2])
+    expect(s[1].pair).toBe(-1) // 下一段已经对着左边的 Hook 了，新切的先不配
+    s = mergeUp(s, 1)
+    expect(s.map((x) => x.lines.length)).toEqual([3, 2])
+  })
+  it('转折点和说明给 Claude 的文字', () => {
+    const s = guessSections(RAW)
+    s[0].lines[1].turn = '从愤怒转成自嘲'
+    expect(turnsOf(s)).toEqual([{ si: 0, li: 1, turn: '从愤怒转成自嘲', text: '甲二' }])
+    const r = { ...newReference('d', '示例', '某人'), bpm: 90, sections: s }
+    const text = describeCompare(r, splitDraft(DRAFT))
+    expect(text).toContain('参考 3 行')
+    expect(text).toContain('对应我的「Verse 1」，现在写了 2 行')
+    expect(text).toContain('转折点 第 2 行「甲二」：从愤怒转成自嘲')
+  })
+})
