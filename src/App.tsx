@@ -340,7 +340,7 @@ export default function App() {
       )}
       {view === 'compare' && (
         <main className="single">
-          <CompareView draftId={draft.id} draftTitle={draft.title} text={draft.text} setText={setText} list={compares} setList={setCompares} setBpm={setBpm} onAsk={askClaude} />
+          <CompareView draftId={draft.id} draftTitle={draft.title} text={draft.text} setText={setText} list={compares} setList={setCompares} setBpm={setBpm} />
         </main>
       )}
       {view === 'book' && (

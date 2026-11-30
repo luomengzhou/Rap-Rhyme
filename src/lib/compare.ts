@@ -161,3 +161,72 @@ export function describeCompare(r: Reference, mine: DraftSection[]): string {
 export const kindName = (name: string): string => KIND_NAMES[kindOf(name) as Kind]
 
 export const newReference = (draft: string, song = '', artist = ''): Reference => ({ id: rid(), draft, song, artist, bpm: 0, sections: [] })
+
+/* ---------- 让 Claude 分析参考歌 ---------- */
+
+const ANALYZE_RULES = `你是一个说唱写词搭档。作者是刚开始写说唱的新手，用中文写词，正在用“对照填词”页：她用同一个 beat，照着一首参考歌的结构类比着填自己的词。参考歌词是她自己粘贴进来的，下面按网站的初步切分给出，每行前面的数字是行号（从 1 数）。
+
+请只做分析，不替她写词，也不要大段引用歌词，指到某一行时说行号就够了：
+1. 先说你怎么看这首歌的分段：哪些是 verse、hook、桥段、前奏、结尾。网站的初步切分如果不对（比如该合并、该在某行切开、名字不对），直接指出来，说清楚在哪一段的第几行。
+2. 每一段的情绪和在歌里的作用，一两句话。
+3. 情感转折点：情绪在哪一行变了，从什么变成什么。
+4. 如果她的草稿已经有内容，最后用两三句说她这边和参考的对应情况；草稿是空的就不用提。
+不确定的地方直说不确定，不要编。如果你不认识这首歌，就只根据下面的词来分析。用中文，像朋友聊天一样说人话，简短。不要用 Markdown 符号（不要 #、**、列表符号），需要分点就换行。
+
+回答最后附一个 \`\`\`json 代码块，网站会把它变成可以一键采用的标注：
+{"sections":[{"section":1,"name":"Verse 1","mood":"愤怒","turns":[{"line":3,"note":"从愤怒转成自嘲"}]}]}
+section 是网站切分里的第几段（从 1 数），name 只在你觉得网站起的名字不对时才改（用 Verse 1、Hook、Bridge、Intro、Outro 这样的写法），mood 是这一段整体的情绪（一两个词），turns 里 line 是这一段里的第几行。没有转折的段 turns 给空数组。只标你有把握的。`
+
+/** 发给 Claude 的内容：规则 + 按段、带行号的参考歌词 + 她的草稿（可能还是空的） */
+export function analyzeInput(r: Reference, mine: DraftSection[]): string {
+  const body = r.sections
+    .map((s, i) => `【第 ${i + 1} 段：${s.name}】${s.mood ? '（作者记的情绪：' + s.mood + '）' : ''}\n${s.lines.map((l, j) => `${j + 1}. ${l.t}${l.turn ? '  ←作者标的转折：' + l.turn : ''}`).join('\n')}`)
+    .join('\n\n')
+  const draft = joinDraft(mine).trim()
+  return `${ANALYZE_RULES}\n\n参考歌：${r.artist ? r.artist + ' ' : ''}《${r.song || '未填歌名'}》${r.bpm ? `，约 ${r.bpm} BPM` : ''}\n<<<\n${body}\n>>>\n\n作者自己的草稿：\n<<<\n${draft || '（还是空的，她打算先看参考歌的分段再慢慢填）'}\n>>>`
+}
+
+export interface Mark {
+  section: number
+  name?: string
+  mood?: string
+  turns: { line: number; note: string }[]
+}
+
+/** 回答拆成给人看的文字和可采用的标注 */
+export function parseAnalysis(raw: string): { text: string; marks: Mark[] } {
+  const m = /```json\s*([\s\S]*?)(```|$)/.exec(raw)
+  const text = raw.replace(/```json[\s\S]*$/, '').trim()
+  if (!m) return { text, marks: [] }
+  try {
+    const j = JSON.parse(m[1]) as { sections?: Partial<Mark>[] }
+    const marks = (j.sections ?? [])
+      .filter((s) => Number.isInteger(s.section))
+      .map((s) => ({
+        section: s.section as number,
+        name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : undefined,
+        mood: typeof s.mood === 'string' ? s.mood.trim() : undefined,
+        turns: (Array.isArray(s.turns) ? s.turns : []).filter((t) => Number.isInteger(t?.line) && typeof t.note === 'string' && t.note.trim()).map((t) => ({ line: t.line, note: t.note.trim() })),
+      }))
+    return { text, marks }
+  } catch {
+    return { text, marks: [] }
+  }
+}
+
+/** 采用标注：写进情绪、转折点；已经有的转折点不覆盖，名字有改动才换 */
+export function applyMarks(secs: RefSection[], marks: Mark[]): RefSection[] {
+  return secs.map((s, i) => {
+    const mk = marks.find((x) => x.section === i + 1)
+    if (!mk) return s
+    return {
+      ...s,
+      name: mk.name ?? s.name,
+      mood: s.mood || mk.mood || '',
+      lines: s.lines.map((l, j) => {
+        const t = mk.turns.find((x) => x.line === j + 1)
+        return t && l.turn === undefined ? { ...l, turn: t.note } : l
+      }),
+    }
+  })
+}

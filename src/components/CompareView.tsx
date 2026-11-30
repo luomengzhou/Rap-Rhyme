@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
-import { bodyText, countLines, describeCompare, guessSections, headName, joinDraft, kindName, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf, type Reference, type RefSection } from '../lib/compare'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { errorText, getSample, type Sample } from '../lib/ai'
+import { analyzeInput, applyMarks, parseAnalysis, bodyText, countLines, guessSections, headName, joinDraft, kindName, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf, type Reference, type RefSection } from '../lib/compare'
 
 interface Props {
   draftId: string
@@ -9,15 +10,22 @@ interface Props {
   list: Reference[]
   setList: (f: (l: Reference[]) => Reference[]) => void
   setBpm: (b: number) => void
-  onAsk: (q: string) => void
 }
 
 /** 对照填词：左边是自己正在写的，右边是参考歌（词由自己粘贴），按段落一一对齐，参考歌里的情感转折点标出来 */
-export function CompareView({ draftId, draftTitle, text, setText, list, setList, setBpm, onAsk }: Props) {
+export function CompareView({ draftId, draftTitle, text, setText, list, setList, setBpm }: Props) {
   const mine = list.filter((r) => r.draft === draftId)
   const [pickId, setPickId] = useState('')
   const ref = mine.find((r) => r.id === pickId) ?? mine[0]
   const [raw, setRaw] = useState('')
+  const [sample, setSample] = useState<Sample | null | undefined>(undefined)
+  const [out, setOut] = useState<{ id: string; text: string; marks: ReturnType<typeof parseAnalysis>['marks']; busy: boolean; err: string; applied: boolean } | null>(null)
+  const ctl = useRef<AbortController | null>(null)
+  useEffect(() => {
+    let alive = true
+    void getSample().then((s) => alive && setSample(() => s))
+    return () => { alive = false }
+  }, [])
   const [again, setAgain] = useState(false)
   const [del, setDel] = useState(false)
   const secs = useMemo(() => splitDraft(text), [text])
@@ -38,6 +46,27 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
   const paired = new Set(ref?.sections.map((s) => s.pair).filter((p) => p >= 0))
   const loose = secs.map((_, i) => i).filter((i) => !paired.has(i))
   const turns = ref ? turnsOf(ref.sections) : []
+
+  /** 让 Claude 分析参考歌：直接在这一页显示结果，不跳走。还没切段就先切 */
+  const analyze = async (preset?: RefSection[]) => {
+    if (!ref || !sample || out?.busy) return
+    const r = preset ? { ...ref, sections: preset } : ref
+    if (preset) patch((x) => ({ ...x, sections: preset }))
+    ctl.current = new AbortController()
+    setOut({ id: ref.id, text: '', marks: [], busy: true, err: '', applied: false })
+    let answer = ''
+    let err = ''
+    try {
+      const res = await sample(analyzeInput(r, secs), { cache: false, signal: ctl.current.signal, onText: ({ text: t }) => setOut((o) => o && { ...o, text: parseAnalysis(t).text }) })
+      answer = res.text
+    } catch (e) {
+      const x = e as { code?: string; text?: string }
+      answer = x.text ?? ''
+      if (x.code !== 'cancelled') err = errorText(x.code)
+    }
+    const p = parseAnalysis(answer)
+    setOut({ id: r.id, text: p.text, marks: p.marks, busy: false, err, applied: false })
+  }
 
   const addToDraft = (name: string) => setText((text.trim() ? text.replace(/\n*$/, '\n\n') : '') + `[${name}]\n`)
 
@@ -78,13 +107,27 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
               速度 <input type="number" min={0} max={240} value={ref.bpm || ''} onChange={(e) => patch((r) => ({ ...r, bpm: Number(e.target.value) || 0 }))} style={{ width: 70 }} placeholder="BPM" /> BPM
             </label>
             <button disabled={ref.bpm < 60 || ref.bpm > 180} onClick={() => setBpm(ref.bpm)} title="把底部节拍器调成这个速度，用它的拍子写">用这个速度打拍子</button>
-            <button
-              disabled={!ref.sections.length}
-              onClick={() => onAsk(describeCompare(ref, secs) + '\n\n请帮我对照：每一段我写的和参考的情绪走向对不对得上、转折点我这边该落在哪一行、有没有哪一段行数对不上 beat。只给分析和思路，不要替我写词。')}
-            >
-              让 Claude 帮我对照分析
+            <button className="primary" disabled={!sample || !!out?.busy || (!ref.sections.length && !raw.trim())} onClick={() => void analyze(ref.sections.length ? undefined : guessSections(raw))} title={sample === null ? '这里没有接 Claude' : '只需要参考歌词，自己的词还空着也行'}>
+              {out?.busy ? 'Claude 正在看…' : '让 Claude 分析这首参考歌'}
             </button>
           </div>
+
+          {out && out.id === ref.id && (out.busy || out.text || out.err) && (
+            <div className="cmp-ai">
+              <div className="row">
+                <b>Claude 的分析</b>
+                {out.busy && <button onClick={() => ctl.current?.abort()}>停止</button>}
+                {!out.busy && out.marks.length > 0 && (
+                  <button className="primary" disabled={out.applied} onClick={() => { setSecs((all) => applyMarks(all, out.marks)); setOut({ ...out, applied: true }) }}>
+                    {out.applied ? '已采用' : '一键采用这些情绪和转折点标注'}
+                  </button>
+                )}
+                {!out.busy && <button className="link" onClick={() => setOut(null)}>收起</button>}
+              </div>
+              {out.text && <div className="cmp-ai-text">{out.text}</div>}
+              {out.err && <p className="review-error">{out.err}</p>}
+            </div>
+          )}
 
           {!ref.sections.length ? (
             <div className="cmp-paste">

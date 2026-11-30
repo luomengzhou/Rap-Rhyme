@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyText, countLines, describeCompare, guessSections, joinDraft, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf } from './compare'
+import { analyzeInput, applyMarks, parseAnalysis, bodyText, countLines, describeCompare, guessSections, joinDraft, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf } from './compare'
 
 // 以下全是为测试编的句子，不是任何真实歌曲的歌词
 const DRAFT = '[Verse 1]\n第一行\n第二行\n\n[Hook]\n钩子一\n钩子二'
@@ -53,5 +53,29 @@ describe('右边参考歌词切段', () => {
     expect(text).toContain('参考 3 行')
     expect(text).toContain('对应我的「Verse 1」，现在写了 2 行')
     expect(text).toContain('转折点 第 2 行「甲二」：从愤怒转成自嘲')
+  })
+})
+
+describe('让 Claude 分析参考歌', () => {
+  it('草稿还空着也能发，发出去的内容带参考歌词和行号', () => {
+    const r = { ...newReference('d', '示例'), sections: guessSections(RAW) }
+    const t = analyzeInput(r, [])
+    expect(t).toContain('1. 甲一')
+    expect(t).toContain('还是空的')
+  })
+  it('拆出标注并采用，已有的转折点不覆盖', () => {
+    const reply = '我觉得第二段是副歌。\n```json\n{"sections":[{"section":1,"mood":"愤怒","turns":[{"line":2,"note":"转成自嘲"},{"line":9,"note":"越界"}]},{"section":2,"name":"Hook","turns":[]}]}\n```'
+    const { text, marks } = parseAnalysis(reply)
+    expect(text).toBe('我觉得第二段是副歌。')
+    const s = guessSections(RAW)
+    s[0].lines[2].turn = '我自己标的'
+    const out = applyMarks(s, marks)
+    expect(out[0].mood).toBe('愤怒')
+    expect(out[0].lines[1].turn).toBe('转成自嘲')
+    expect(out[0].lines[2].turn).toBe('我自己标的')
+    expect(out[1].name).toBe('Hook')
+  })
+  it('回答里的 JSON 坏了也不崩', () => {
+    expect(parseAnalysis('文字\n```json\n{坏').marks).toEqual([])
   })
 })
