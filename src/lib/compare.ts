@@ -58,15 +58,15 @@ export const joinDraft = (secs: DraftSection[]) => secs.flatMap((s) => (s.head =
 /** 标题那一行里的名字：[Verse 1] -> Verse 1 */
 export const headName = (head: string | null) => (head === null ? '开头' : head.replace(/^\s*[[【]\s*/, '').replace(/\s*[\]】]\s*$/, '').trim() || '未命名')
 
-/** 段落里去掉末尾空行后的文字，给输入框看 */
-export const bodyText = (s: DraftSection) => s.body.join('\n').replace(/\n+$/, '')
+/** 这一段末尾是不是留了一个“段与段之间”的空行：有的话输入框里不显示它，免得按回车换行时被吞掉 */
+export const hidesSep = (secs: DraftSection[], i: number) => i < secs.length - 1 && secs[i].body.length > 0 && secs[i].body[secs[i].body.length - 1].trim() === ''
 
-/** 改一段的内容，末尾原来的空行（段与段之间的间隔）保留 */
+/** 给输入框看的文字：除了那一个间隔空行，打出来的空行和换行都原样留着 */
+export const bodyText = (secs: DraftSection[], i: number) => (hidesSep(secs, i) ? secs[i].body.slice(0, -1) : secs[i].body).join('\n')
+
+/** 改一段的内容，段与段之间的那个空行保留；末尾打的回车不吞 */
 export function setBody(secs: DraftSection[], i: number, value: string): DraftSection[] {
-  const old = secs[i].body
-  let blanks = 0
-  while (blanks < old.length && old[old.length - 1 - blanks].trim() === '') blanks++
-  const body = value.replace(/\n+$/, '').split('\n').concat(Array(blanks).fill(''))
+  const body = value.split('\n').concat(hidesSep(secs, i) ? [''] : [])
   return secs.map((s, k) => (k === i ? { ...s, body } : s))
 }
 

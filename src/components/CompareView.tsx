@@ -290,7 +290,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                               {mineN} / {s.lines.length} 行{mineN && diff !== 0 ? (diff < 0 ? `，还差 ${-diff} 行` : `，多了 ${diff} 行`) : ''}
                             </span>
                           </div>
-                          <Tinted value={bodyText(m)} marks={myMarks[pr] ?? []} rows={Math.max(s.lines.length, mineN + 1, 3)} onChange={(v) => setText(joinDraft(setBody(secs, pr, v)))} />
+                          <Tinted value={bodyText(secs, pr)} marks={myMarks[pr] ?? []} rows={Math.max(s.lines.length, mineN + 1, 3)} onChange={(v) => setText(joinDraft(setBody(secs, pr, v)))} />
                         </>
                       ) : (
                         <div className="cmp-none">
@@ -345,7 +345,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                 <section className="cmp-row" key={'l' + i}>
                   <div className="cmp-left">
                     <div className="cmp-title"><b>{headName(secs[i].head)}</b><span className="cmp-n">{countLines(secs[i].body)} 行</span></div>
-                    <Tinted value={bodyText(secs[i])} marks={myMarks[i] ?? []} rows={Math.max(3, countLines(secs[i].body) + 1)} onChange={(v) => setText(joinDraft(setBody(secs, i, v)))} />
+                    <Tinted value={bodyText(secs, i)} marks={myMarks[i] ?? []} rows={Math.max(3, countLines(secs[i].body) + 1)} onChange={(v) => setText(joinDraft(setBody(secs, i, v)))} />
                   </div>
                   <div className="cmp-right cmp-none"><p className="muted">参考歌里没有对着这一段的。想对上，在上面某段右边的「左边：…」里选它。</p></div>
                 </section>
