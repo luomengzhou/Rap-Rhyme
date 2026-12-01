@@ -305,11 +305,11 @@ export function applyFit(lines: string[], cuts: Cut[], ref: RefSection[]): { tex
   const starts = cuts.map((c) => Math.min(c.from, lines.length))
   starts[0] = 1
   const blocks = cuts.map((c, i) => `[${c.name}]\n${lines.slice(starts[i] - 1, i + 1 < cuts.length ? starts[i + 1] - 1 : lines.length).join('\n')}`)
+  // 按名字对上；没对上的先不配，免得和别的段抢同一段草稿
   const used = new Set<number>()
   const sections = ref.map((s) => {
     const k = cuts.findIndex((c, i) => !used.has(i) && c.name.toLowerCase() === s.name.toLowerCase())
-    if (k < 0) return s
-    used.add(k)
+    if (k >= 0) used.add(k)
     return { ...s, pair: k }
   })
   return { text: blocks.join('\n\n'), sections }

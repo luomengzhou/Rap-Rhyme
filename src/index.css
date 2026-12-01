@@ -463,3 +463,6 @@ button.ref-genre { cursor: pointer; }
 .cmp-lines li:hover > .cut { display: block; }
 .cmp-ai { border: 1px solid var(--accent); background: var(--panel); border-radius: 10px; padding: 10px 14px; margin: 10px 0 14px; }
 .cmp-ai-text { white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
+.cmp-wrap { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 40px; }
+.cmp-wrap .cmp-head { top: -16px; }
+.cmp-wrap .cmp-top .muted { display: none; }

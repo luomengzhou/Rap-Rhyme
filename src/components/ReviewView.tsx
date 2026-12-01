@@ -25,6 +25,8 @@ interface Props {
   id: string
   /** 左边的编辑器 */
   editor: ReactNode
+  /** 左边的“对照填词”：左边自己的词、右边参考歌 */
+  compare: ReactNode
   /** 右边“检查、找韵、结构”三个标签的内容 */
   panels: Record<'check' | 'rhyme' | 'structure', ReactNode>
   side: Side
@@ -212,7 +214,7 @@ function inline(a: string, b: string): [string, string, string, string, string] 
   return [a.slice(0, p), a.slice(p, a.length - s), b.slice(p, b.length - s), a.slice(a.length - s), b.slice(0, p)]
 }
 
-export function ReviewView({ id, editor, panels, side: tab, setSide: setTab, title, text, state, setState, materials: saved, setMaterials, groups, setGroups, onAdopt, tools, history, facts, rhymeFacts, ask, clearAsk }: Props) {
+export function ReviewView({ id, editor, compare, panels, side: tab, setSide: setTab, title, text, state, setState, materials: saved, setMaterials, groups, setGroups, onAdopt, tools, history, facts, rhymeFacts, ask, clearAsk }: Props) {
   const cur: ReviewState = state ?? { review: { title: `${title || '未命名'} · 改稿`, suggestions: [] }, accepted: [], choice: {}, chat: [] }
   const { review, accepted, choice } = cur
   const chat = cur.chat ?? []
@@ -271,7 +273,7 @@ export function ReviewView({ id, editor, panels, side: tab, setSide: setTab, tit
   const toggleMat = (m: Material) =>
     setMaterials((all) => (all.some((x) => x.title === m.title) ? all.filter((x) => x.title !== m.title) : [...all, { ...m, id: 'm' + Math.random().toString(36).slice(2, 10) }]))
 
-  const [left, setLeft] = useState<'write' | 'diff' | 'history'>('write')
+  const [left, setLeft] = useState<'write' | 'compare' | 'diff' | 'history'>('write')
   const [asideW, setAsideW] = useStored('rr.asideW', 440)
   const [split, setSplit] = useStored('rr.diffSplit', 0.5)
   const root = useRef<HTMLElement>(null)
@@ -447,6 +449,7 @@ export function ReviewView({ id, editor, panels, side: tab, setSide: setTab, tit
       <section className="work-left">
         <div className="work-mode">
           <button className={left === 'write' ? 'on' : ''} onClick={() => setLeft('write')}>写词</button>
+          <button className={left === 'compare' ? 'on' : ''} onClick={() => setLeft('compare')} title="用同一个 beat，左边写自己的，右边对着参考歌分段类比着填；右边的找韵、检查照常用">对照填词</button>
           <button className={left === 'diff' ? 'on' : ''} onClick={() => setLeft('diff')}>
             改前改后{nAccepted > 0 || manual !== undefined ? <i className="tag">{manual !== undefined ? '手改过' : `已接受 ${nAccepted} 条`}</i> : null}
           </button>
@@ -454,6 +457,7 @@ export function ReviewView({ id, editor, panels, side: tab, setSide: setTab, tit
           <span className="work-tools">{tools}</span>
         </div>
         {left === 'write' && editor}
+        {left === 'compare' && <div className="cmp-wrap">{compare}</div>}
         {left === 'history' && history}
       {left === 'diff' && (
       <section className="diff" ref={diffBox} style={{ '--dl': `${split}fr`, '--dr': `${1 - split}fr`, '--dl-n': split } as React.CSSProperties}>

@@ -92,7 +92,12 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
     setRaw('')
   }
 
-  const paired = new Set(ref?.sections.map((s) => s.pair).filter((p) => p >= 0))
+  // 一段草稿只能对一段参考：重复认领的，后面的当没有对应，免得两处联动
+  const pairs = useMemo(() => {
+    const seen = new Set<number>()
+    return (ref?.sections ?? []).map((s) => (s.pair >= 0 && s.pair < secs.length && !seen.has(s.pair) ? (seen.add(s.pair), s.pair) : -1))
+  }, [ref?.sections, secs.length])
+  const paired = new Set(pairs.filter((p) => p >= 0))
   const loose = secs.map((_, i) => i).filter((i) => !paired.has(i))
   const turns = ref ? turnsOf(ref.sections) : []
 
@@ -270,7 +275,8 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
               </div>
 
               {ref.sections.map((s, si) => {
-                const m = s.pair >= 0 ? secs[s.pair] : undefined
+                const pr = pairs[si]
+                const m = pr >= 0 ? secs[pr] : undefined
                 const mineN = m ? countLines(m.body) : 0
                 const diff = mineN - s.lines.length
                 return (
@@ -284,7 +290,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                               {mineN} / {s.lines.length} 行{mineN && diff !== 0 ? (diff < 0 ? `，还差 ${-diff} 行` : `，多了 ${diff} 行`) : ''}
                             </span>
                           </div>
-                          <Tinted value={bodyText(m)} marks={myMarks[s.pair] ?? []} rows={Math.max(s.lines.length, mineN + 1, 3)} onChange={(v) => setText(joinDraft(setBody(secs, s.pair, v)))} />
+                          <Tinted value={bodyText(m)} marks={myMarks[pr] ?? []} rows={Math.max(s.lines.length, mineN + 1, 3)} onChange={(v) => setText(joinDraft(setBody(secs, pr, v)))} />
                         </>
                       ) : (
                         <div className="cmp-none">
@@ -298,7 +304,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                         <input className="nm" value={s.name} onChange={(e) => patchSec(si, { name: e.target.value })} aria-label="段落名" />
                         <small>{kindName(s.name)}</small>
                         <input className="mood" value={s.mood} onChange={(e) => patchSec(si, { mood: e.target.value })} placeholder="这段的情绪" aria-label="这段的情绪" />
-                        <select value={s.pair} onChange={(e) => patchSec(si, { pair: Number(e.target.value) })} title="对应左边草稿的哪一段">
+                        <select value={pr} onChange={(e) => { const v = Number(e.target.value); setSecs((all) => all.map((x, k) => (k === si ? { ...x, pair: v } : v >= 0 && x.pair === v ? { ...x, pair: -1 } : x))) }} title="对应左边草稿的哪一段">
                           <option value={-1}>左边：没有对应</option>
                           {secs.map((x, i) => (
                             <option key={i} value={i}>左边：{headName(x.head)}</option>
