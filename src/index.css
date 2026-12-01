@@ -458,7 +458,7 @@ button.ref-genre { cursor: pointer; }
 .cmp-lines .ln:hover .flag, .cmp-lines .flag.on { opacity: 1; }
 .cmp-lines .flag.on { color: var(--warn); }
 .cmp-lines li.turn .ln { background: #ff8a5c1f; box-shadow: inset 3px 0 var(--warn); }
-.cmp-lines .turn-note { width: calc(100% - 28px); margin: 2px 0 4px 28px; border-color: var(--warn); }
+.cmp-lines .turn-note { width: calc(100% - 28px); margin: 4px 0 2px 28px; border-color: var(--warn); }
 .cmp-lines .cut { display: none; position: absolute; right: 36px; top: -9px; z-index: 1; font-size: 11px; padding: 0 8px; background: var(--panel-2); }
 .cmp-lines li:hover > .cut { display: block; }
 .cmp-ai { border: 1px solid var(--accent); background: var(--panel); border-radius: 10px; padding: 10px 14px; margin: 10px 0 14px; }

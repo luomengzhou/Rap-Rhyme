@@ -252,6 +252,9 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                             {li > 0 && (
                               <button className="cut" onClick={() => setSecs((all) => splitAt(all, si, li))} title="从这一行起切成新的一段">✂ 在这里切段</button>
                             )}
+                            {l.turn !== undefined && (
+                              <input className="turn-note" autoFocus={l.turn === ''} value={l.turn} onChange={(e) => patchLine(si, li, e.target.value)} placeholder="情绪在这里怎么转？例如：从愤怒转成自嘲" />
+                            )}
                             <div className="ln">
                               <span className="no">{li + 1}</span>
                               <span className="t"><Colored text={l.t} marks={refMarks[si]?.[li]} /></span>
@@ -264,9 +267,6 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
                                 ⚑
                               </button>
                             </div>
-                            {l.turn !== undefined && (
-                              <input className="turn-note" autoFocus={l.turn === ''} value={l.turn} onChange={(e) => patchLine(si, li, e.target.value)} placeholder="情绪在这里怎么转？例如：从愤怒转成自嘲" />
-                            )}
                           </li>
                         ))}
                       </ol>
