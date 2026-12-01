@@ -416,3 +416,50 @@ button.ref-genre { cursor: pointer; }
 .subtabs button { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 16px; color: var(--dim); }
 .subtabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
 .subtabs .muted { margin-left: auto; align-self: center; font-size: 12px; }
+
+/* 对照填词 */
+.cmp-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.cmp-top h2 { margin: 0 8px 0 0; }
+.cmp-top .muted { margin-left: auto; font-size: 12px; }
+.cmp-meta input { width: 150px; }
+.cmp button.primary { background: var(--accent); color: #06202e; border-color: transparent; }
+.cmp-paste textarea { width: 100%; line-height: 1.7; }
+.cmp-arc { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 6px 0 14px; }
+.arc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); text-decoration: none; font-size: 12px; }
+.arc-chip i { font-style: normal; color: var(--dim); }
+.arc-chip span { color: var(--warn); }
+.arc-chip em { font-style: normal; color: var(--dim); margin-left: 2px; }
+.arc-chip.k-副歌 { border-color: #ff6fd8; }
+.cmp-head, .cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.cmp-head { position: sticky; top: -24px; z-index: 2; background: var(--bg); padding: 8px 0; color: var(--dim); font-size: 12px; letter-spacing: .08em; border-bottom: 1px solid var(--line); }
+.cmp-row { padding: 14px 0; border-bottom: 1px dashed var(--line); scroll-margin-top: 40px; }
+.cmp-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; min-height: 30px; }
+.cmp-title small { color: var(--dim); }
+.cmp-title .nm { width: 110px; font-weight: 600; }
+.cmp-title .mood { width: 110px; }
+.cmp-title select { max-width: 150px; }
+.cmp-n { margin-left: auto; font-size: 12px; color: var(--warn); }
+.cmp-n.ok { color: #6fdc8c; }
+.tinted { position: relative; }
+.tinted textarea, .tinted-back { font: inherit; line-height: 30px; padding: 0 8px; margin: 0; border: 1px solid transparent; white-space: pre; }
+.tinted textarea { position: relative; width: 100%; resize: vertical; color: transparent; caret-color: #fff; background: transparent; border-color: var(--line); border-radius: 6px; overflow-x: auto; display: block; }
+.tinted textarea::placeholder { color: var(--dim); }
+.tinted-back { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--ink); }
+.tinted .rh, .cmp-lines .rh { border-bottom: 2px solid; padding-bottom: 1px; font-weight: 700; }
+.tinted .note { color: #8f86b8; }
+.cmp-none { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.cmp-lines { list-style: none; margin: 0; padding: 0; }
+.cmp-lines li { position: relative; }
+.cmp-lines .ln { display: flex; align-items: center; gap: 8px; min-height: 30px; line-height: 30px; padding: 0 6px; border-radius: 6px; }
+.cmp-lines .ln:hover { background: var(--panel); }
+.cmp-lines .no { width: 20px; text-align: right; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+.cmp-lines .t { flex: 1; }
+.cmp-lines .flag { background: none; border: none; padding: 0 6px; color: var(--dim); opacity: 0; }
+.cmp-lines .ln:hover .flag, .cmp-lines .flag.on { opacity: 1; }
+.cmp-lines .flag.on { color: var(--warn); }
+.cmp-lines li.turn .ln { background: #ff8a5c1f; box-shadow: inset 3px 0 var(--warn); }
+.cmp-lines .turn-note { width: calc(100% - 28px); margin: 4px 0 2px 28px; border-color: var(--warn); }
+.cmp-lines .cut { display: none; position: absolute; right: 36px; top: -9px; z-index: 1; font-size: 11px; padding: 0 8px; background: var(--panel-2); }
+.cmp-lines li:hover > .cut { display: block; }
+.cmp-ai { border: 1px solid var(--accent); background: var(--panel); border-radius: 10px; padding: 10px 14px; margin: 10px 0 14px; }
+.cmp-ai-text { white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
