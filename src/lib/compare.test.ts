@@ -11,7 +11,7 @@ describe('左边草稿按段切开', () => {
   })
   it('改一段不动别的段，段间空行保留', () => {
     const secs = splitDraft(DRAFT)
-    expect(bodyText(secs[0])).toBe('第一行\n第二行')
+    expect(bodyText(secs, 0)).toBe('第一行\n第二行')
     expect(joinDraft(setBody(secs, 0, '换一行\n再换一行\n多一行'))).toBe('[Verse 1]\n换一行\n再换一行\n多一行\n\n[Hook]\n钩子一\n钩子二')
   })
   it('空草稿没有段；不算空行和备注行', () => {
@@ -21,6 +21,18 @@ describe('左边草稿按段切开', () => {
 })
 
 const RAW = '[Verse 1]\n甲一\n甲二\n甲三\n[Hook]\n乙一\n乙二'
+
+describe('在段尾按回车', () => {
+  it('段尾打的换行不会被吞，段间空行也还在', () => {
+    let secs = splitDraft(DRAFT)
+    secs = setBody(secs, 0, '第一行\n第二行\n') // 在最后一行末尾按了回车
+    expect(bodyText(secs, 0)).toBe('第一行\n第二行\n')
+    expect(joinDraft(secs)).toBe('[Verse 1]\n第一行\n第二行\n\n\n[Hook]\n钩子一\n钩子二')
+    // 最后一段的段尾也一样
+    secs = setBody(secs, 1, '钩子一\n钩子二\n')
+    expect(bodyText(secs, 1)).toBe('钩子一\n钩子二\n')
+  })
+})
 
 describe('右边参考歌词切段', () => {
   it('有标题就照标题', () => {
