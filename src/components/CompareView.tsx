@@ -3,7 +3,7 @@ import { errorText, getSample, type Sample } from '../lib/ai'
 import { analyze as rhymeCheck, NOTE } from '../lib/analyze'
 import type { Mode } from '../lib/rhyme'
 import { colorOf } from '../lib/palette'
-import { analyzeInput, applyMarks, parseAnalysis, bodyText, countLines, guessSections, headName, joinDraft, kindName, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf, type Reference, type RefSection } from '../lib/compare'
+import { analyzeInput, applyFit, applyMarks, draftLines, fitInput, hasBlankInside, parseFit, tidyDraft, parseAnalysis, bodyText, countLines, guessSections, headName, joinDraft, kindName, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf, type Reference, type RefSection } from '../lib/compare'
 
 interface Props {
   draftId: string
@@ -13,6 +13,8 @@ interface Props {
   list: Reference[]
   setList: (f: (l: Reference[]) => Reference[]) => void
   setBpm: (b: number) => void
+  /** 改写草稿之前先把现在的样子存一份备份 */
+  backup: () => void
   mode: Mode
   isWord?: (w: string) => boolean
 }
@@ -46,7 +48,7 @@ function Tinted({ value, marks, rows, onChange }: { value: string; marks: number
 }
 
 /** 对照填词：左边是自己正在写的，右边是参考歌（词由自己粘贴），按段落一一对齐，参考歌里的情感转折点标出来 */
-export function CompareView({ draftId, draftTitle, text, setText, list, setList, setBpm, mode, isWord }: Props) {
+export function CompareView({ draftId, draftTitle, text, setText, list, setList, setBpm, backup, mode, isWord }: Props) {
   const mine = list.filter((r) => r.draft === draftId)
   const [pickId, setPickId] = useState('')
   const ref = mine.find((r) => r.id === pickId) ?? mine[0]
@@ -59,6 +61,7 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
     void getSample().then((s) => alive && setSample(() => s))
     return () => { alive = false }
   }, [])
+  const [fit, setFit] = useState<{ id: string; text: string; cuts: ReturnType<typeof parseFit>['cuts']; busy: boolean; err: string; applied: boolean } | null>(null)
   const [again, setAgain] = useState(false)
   const [del, setDel] = useState(false)
   const secs = useMemo(() => splitDraft(text), [text])
@@ -114,6 +117,27 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
     setOut({ id: r.id, text: p.text, marks: p.marks, busy: false, err, applied: false })
   }
 
+  /** 让 Claude 把自己的词按参考歌的段落划分 */
+  const fitDraft = async () => {
+    if (!ref || !sample || fit?.busy) return
+    const lines = draftLines(text)
+    if (!lines.length) return
+    ctl.current = new AbortController()
+    setFit({ id: ref.id, text: '', cuts: [], busy: true, err: '', applied: false })
+    let answer = ''
+    let err = ''
+    try {
+      const res = await sample(fitInput(ref, lines), { cache: false, signal: ctl.current.signal, onText: ({ text: t }) => setFit((o) => o && { ...o, text: parseFit(t).text }) })
+      answer = res.text
+    } catch (e) {
+      const x = e as { code?: string; text?: string }
+      answer = x.text ?? ''
+      if (x.code !== 'cancelled') err = errorText(x.code)
+    }
+    const p = parseFit(answer)
+    setFit({ id: ref.id, text: p.text, cuts: p.cuts, busy: false, err, applied: false })
+  }
+
   const addToDraft = (name: string) => setText((text.trim() ? text.replace(/\n*$/, '\n\n') : '') + `[${name}]\n`)
 
   return (
@@ -156,7 +180,43 @@ export function CompareView({ draftId, draftTitle, text, setText, list, setList,
             <button className="primary" disabled={!sample || !!out?.busy || (!ref.sections.length && !raw.trim())} onClick={() => void analyze(ref.sections.length ? undefined : guessSections(raw))} title={sample === null ? '这里没有接 Claude' : '只需要参考歌词，自己的词还空着也行'}>
               {out?.busy ? 'Claude 正在看…' : '让 Claude 分析这首参考歌'}
             </button>
+            {ref.sections.length > 0 && hasBlankInside(text) && (
+              <button onClick={() => { backup(); setText(tidyDraft(text)) }} title="去掉我写的词中间的空行，段与段之间留一个空行；改之前自动存一份备份">去掉我草稿里的空行</button>
+            )}
+            {ref.sections.length > 0 && draftLines(text).length > 0 && (
+              <button disabled={!sample || !!fit?.busy} onClick={() => void fitDraft()} title="让 Claude 把我写的词也分成和参考歌对应的段，并去掉空行">
+                {fit?.busy ? 'Claude 正在分…' : '让 Claude 把我的词也分好段'}
+              </button>
+            )}
           </div>
+
+          {fit && fit.id === ref.id && (fit.busy || fit.text || fit.err) && (
+            <div className="cmp-ai">
+              <div className="row">
+                <b>Claude 对我的词的划分</b>
+                {fit.busy && <button onClick={() => ctl.current?.abort()}>停止</button>}
+                {!fit.busy && fit.cuts.length > 0 && (
+                  <button
+                    className="primary"
+                    disabled={fit.applied}
+                    onClick={() => {
+                      const r = applyFit(draftLines(text), fit.cuts, ref.sections)
+                      backup()
+                      setText(r.text)
+                      setSecs(() => r.sections)
+                      setFit({ ...fit, applied: true })
+                    }}
+                    title="按这个划分重排我的草稿：加上 [段落名] 标题，去掉空行，对上参考歌的段。改之前自动存一份备份"
+                  >
+                    {fit.applied ? '已采用' : '一键采用：把我的草稿排成这样'}
+                  </button>
+                )}
+                {!fit.busy && <button className="link" onClick={() => setFit(null)}>收起</button>}
+              </div>
+              {fit.text && <div className="cmp-ai-text">{fit.text}</div>}
+              {fit.err && <p className="review-error">{fit.err}</p>}
+            </div>
+          )}
 
           {out && out.id === ref.id && (out.busy || out.text || out.err) && (
             <div className="cmp-ai">

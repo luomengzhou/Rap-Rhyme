@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analyzeInput, applyMarks, parseAnalysis, bodyText, countLines, describeCompare, guessSections, joinDraft, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf } from './compare'
+import { applyFit, draftLines, fitInput, hasBlankInside, parseFit, tidyDraft, analyzeInput, applyMarks, parseAnalysis, bodyText, countLines, describeCompare, guessSections, joinDraft, mergeUp, newReference, setBody, splitAt, splitDraft, turnsOf } from './compare'
 
 // 以下全是为测试编的句子，不是任何真实歌曲的歌词
 const DRAFT = '[Verse 1]\n第一行\n第二行\n\n[Hook]\n钩子一\n钩子二'
@@ -79,5 +79,28 @@ describe('让 Claude 分析参考歌', () => {
   })
   it('回答里的 JSON 坏了也不崩', () => {
     expect(parseAnalysis('文字\n```json\n{坏').marks).toEqual([])
+  })
+})
+
+describe('把自己的草稿也整理成匹配参考歌的样子', () => {
+  const MESSY = '一\n\n二\n\n三\n\n四'
+  it('去掉夹在词中间的空行', () => {
+    expect(hasBlankInside(MESSY)).toBe(true) // 没有标题的整块算“开头”一段
+    expect(hasBlankInside('[A]\n一\n\n二')).toBe(true)
+    expect(tidyDraft('[A]\n一\n\n二\n\n[B]\n三\n\n')).toBe('[A]\n一\n二\n\n[B]\n三')
+  })
+  it('发给 Claude 的是去掉空行、连续编号的词', () => {
+    const lines = draftLines(MESSY)
+    expect(lines).toEqual(['一', '二', '三', '四'])
+    const r = { ...newReference('d', '示例'), sections: guessSections(RAW) }
+    expect(fitInput(r, lines)).toContain('4. 四')
+  })
+  it('按划分排好，同名的段对上', () => {
+    const r = { ...newReference('d', '示例'), sections: guessSections(RAW) }
+    r.sections[0].pair = -1
+    const { cuts } = parseFit('好。\n```json\n{"sections":[{"name":"Verse 1","from":1},{"name":"Hook","from":4}]}\n```')
+    const out = applyFit(['一', '二', '三', '四', '五'], cuts, r.sections)
+    expect(out.text).toBe('[Verse 1]\n一\n二\n三\n\n[Hook]\n四\n五')
+    expect(out.sections.map((x) => x.pair)).toEqual([0, 1])
   })
 })

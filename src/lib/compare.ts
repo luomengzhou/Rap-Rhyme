@@ -247,3 +247,70 @@ export function applyMarks(secs: RefSection[], marks: Mark[]): RefSection[] {
     }
   }).filter((s) => s.lines.length)
 }
+
+/* ---------- 把自己的草稿也整理成和参考歌匹配的样子 ---------- */
+
+/** 去掉每段里的空行（括号备注行保留），段与段之间留一个空行 */
+export function tidyDraft(text: string): string {
+  const secs = splitDraft(text).map((s) => ({ ...s, body: s.body.filter((l) => l.trim() !== '') }))
+  return secs.map((s) => joinDraft([s])).join('\n\n')
+}
+
+/** 草稿里有没有夹在词中间的空行 */
+export const hasBlankInside = (text: string) => splitDraft(text).some((s) => s.body.join('\n').replace(/\n+$/, '').split('\n').some((l, _i, all) => l.trim() === '' && all.length > 1))
+
+/** 草稿里除了标题和空行外的所有行（带行号发给 Claude 用），标题不算 */
+export const draftLines = (text: string) => text.split('\n').filter((l) => l.trim() !== '' && !HEAD.test(l)).map((l) => l.trim())
+
+const FIT_RULES = `你是一个说唱写词搭档。作者是刚开始写说唱的新手，用中文写词，正在用“对照填词”页：她用同一个 beat，照着一首参考歌类比着填自己的词。参考歌的分段她已经定好了（见下）。她自己的词写在一起，没有分段（或分得和参考对不上），请你帮她把自己的词也划分成和参考歌对应的段落。
+
+要求：
+- 按她这些词的内容、情绪和意思来划，不要为了凑行数硬拆，意思优先。参考歌每段的行数只是节奏上的参照，可以多也可以少，如果她写多了或少了，你在文字里简短说一下。
+- 段落名字沿用参考歌的名字，顺序也一样，但她还没写到的段落可以不出现；她的词比参考歌更长时，多出来的部分放进最贴近的那一段，或者额外加一段，名字自己起（如 Verse 2 续）。
+- 只划分，不改她任何一个字，不替她写词。
+用中文，像朋友聊天一样说人话，简短，不要用 Markdown 符号。
+回答最后必须附一个 \`\`\`json 代码块：{"sections":[{"name":"Verse 1","from":1},{"name":"Hook","from":41}]}
+from 是这一段从她的第几行开始（行号就是下面“我的词”前面的编号，空行已经去掉，整首连续数），每一段到下一段的 from 之前结束，最后一段到最后一行。`
+
+export function fitInput(r: Reference, lines: string[]): string {
+  const ref = r.sections.map((s, i) => `${i + 1}. ${s.name}：${s.lines.length} 行${s.mood ? '，情绪：' + s.mood : ''}${s.lines.some((l) => l.turn) ? '；转折点：' + s.lines.map((l, j) => (l.turn ? `第 ${j + 1} 行${l.turn}` : '')).filter(Boolean).join('、') : ''}`).join('\n')
+  return `${FIT_RULES}\n\n参考歌的分段（${r.artist ? r.artist + ' ' : ''}《${r.song || '未填歌名'}》）：\n${ref}\n\n我的词（共 ${lines.length} 行）：\n<<<\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}\n>>>`
+}
+
+export interface Cut {
+  name: string
+  from: number
+}
+
+export function parseFit(raw: string): { text: string; cuts: Cut[] } {
+  const m = /```json\s*([\s\S]*?)(```|$)/.exec(raw)
+  const text = raw.replace(/```json[\s\S]*$/, '').trim()
+  if (!m) return { text, cuts: [] }
+  try {
+    const j = JSON.parse(m[1]) as { sections?: Partial<Cut>[] }
+    const cuts = (j.sections ?? [])
+      .filter((s) => Number.isInteger(s.from) && (s.from as number) >= 1 && typeof s.name === 'string' && s.name.trim())
+      .map((s) => ({ name: (s.name as string).trim(), from: s.from as number }))
+      .sort((a, b) => a.from - b.from)
+      .filter((x, i, all) => i === 0 || x.from !== all[i - 1].from)
+    return { text, cuts }
+  } catch {
+    return { text, cuts: [] }
+  }
+}
+
+/** 按划分把她的词排成一段一段（每段前加 [标题]，没有空行，段间空一行），同时把参考歌每段对到同名的草稿段 */
+export function applyFit(lines: string[], cuts: Cut[], ref: RefSection[]): { text: string; sections: RefSection[] } {
+  if (!cuts.length || !lines.length) return { text: lines.join('\n'), sections: ref }
+  const starts = cuts.map((c) => Math.min(c.from, lines.length))
+  starts[0] = 1
+  const blocks = cuts.map((c, i) => `[${c.name}]\n${lines.slice(starts[i] - 1, i + 1 < cuts.length ? starts[i + 1] - 1 : lines.length).join('\n')}`)
+  const used = new Set<number>()
+  const sections = ref.map((s) => {
+    const k = cuts.findIndex((c, i) => !used.has(i) && c.name.toLowerCase() === s.name.toLowerCase())
+    if (k < 0) return s
+    used.add(k)
+    return { ...s, pair: k }
+  })
+  return { text: blocks.join('\n\n'), sections }
+}
