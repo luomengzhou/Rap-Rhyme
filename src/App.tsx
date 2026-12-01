@@ -27,7 +27,7 @@ import { TheoryView } from './components/TheoryView'
 import { CompareView } from './components/CompareView'
 import type { Reference } from './lib/compare'
 
-type View = 'write' | 'compare' | 'book' | 'idea' | 'study' | 'genres' | 'theory'
+type View = 'write' | 'book' | 'idea' | 'study' | 'genres' | 'theory'
 
 /** 把以前跟着各份草稿存的素材收到一起，同一条只留一份 */
 function gatherMaterials(reviews: Record<string, ReviewState>): Material[] {
@@ -230,14 +230,13 @@ export default function App() {
         <h1>Rap Rhyme<small>写词工作台</small></h1>
         <nav>
           <button className={view === 'write' ? 'on' : ''} onClick={() => setView('write')}>写词</button>
-          <button className={view === 'compare' ? 'on' : ''} onClick={() => setView('compare')} title="用同一个 beat，左边写自己的，右边对着参考歌分段类比着填">对照填词</button>
           <button className={view === 'book' ? 'on' : ''} onClick={() => setView('book')}>韵脚本</button>
           <button className={view === 'idea' ? 'on' : ''} onClick={() => setView('idea')} title="自己脑子里的节奏和旋律：敲出来、哼出来">记灵感</button>
           <button className={view === 'study' ? 'on' : ''} onClick={() => setView('study')} title="别人的歌：听歌笔记、拆歌">学歌</button>
           <button className={view === 'genres' ? 'on' : ''} onClick={() => setView('genres')}>曲风</button>
           <button className={view === 'theory' ? 'on' : ''} onClick={() => setView('theory')}>乐理卡</button>
         </nav>
-        {(view === 'write' || view === 'study' || view === 'compare') && (
+        {(view === 'write' || view === 'study') && (
           <div className="drafts">
             <select value={draft.id} onChange={(e) => { setActiveId(e.target.value); setConfirmDel(false) }}>
               {drafts.map((d) => (
@@ -291,6 +290,9 @@ export default function App() {
               )}
             </div>
           }
+          compare={
+            <CompareView draftId={draft.id} draftTitle={draft.title} text={draft.text} setText={setText} list={compares} setList={setCompares} setBpm={setBpm} backup={() => patch((d) => addBackup(d, Date.now()))} mode={mode} isWord={index ? (w) => index.set.has(w) : undefined} />
+          }
           panels={{
             check: <CheckPanel analysis={analysis} delivery={delivery} setDelivery={setDeliveryId} bpm={bpm} maxPerLine={limit} mode={mode} setMode={setMode} onWord={lookup} onJump={jump} />,
             rhyme: <RhymePanel index={index} query={query} setQuery={setQuery} mode={mode} setMode={setMode} blocked={blocked} setBlocked={setBlocked} liked={liked} setLiked={setLiked} onPick={insert} groups={groups} setGroups={setGroups} onAsk={askClaude} />,
@@ -337,11 +339,6 @@ export default function App() {
             />
           }
         />
-      )}
-      {view === 'compare' && (
-        <main className="single">
-          <CompareView draftId={draft.id} draftTitle={draft.title} text={draft.text} setText={setText} list={compares} setList={setCompares} setBpm={setBpm} backup={() => patch((d) => addBackup(d, Date.now()))} mode={mode} isWord={index ? (w) => index.set.has(w) : undefined} />
-        </main>
       )}
       {view === 'book' && (
         <main className="single">
